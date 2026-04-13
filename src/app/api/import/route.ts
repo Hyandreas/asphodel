@@ -4,18 +4,21 @@ import { getUserOrNull } from "@/lib/supabase/auth-errors";
 
 type ImportSource = "apple_notes" | "notion" | "keep" | "text";
 
+const VALID_IMPORT_SOURCES: ImportSource[] = ["apple_notes", "notion", "keep", "text"];
+const MAX_IMPORT_ITEMS = 500;
+
+function isValidISODate(value: string): boolean {
+  const ts = Date.parse(value);
+  return Number.isFinite(ts) && new Date(ts).toISOString().startsWith(value.slice(0, 10));
+}
+
 export async function POST(request: NextRequest) {
   const supabase = await createClient();
   const { user, error: userError } = await getUserOrNull(supabase);
 
   if (userError) {
     return NextResponse.json(
-      {
-        error:
-          userError instanceof Error
-            ? userError.message
-            : "Could not verify your session.",
-      },
+      { error: "Could not verify your session." },
       { status: 500 }
     );
   }
@@ -29,8 +32,22 @@ export async function POST(request: NextRequest) {
     items: Array<{ raw_content: string; created_at?: string }>;
   };
 
+  if (!VALID_IMPORT_SOURCES.includes(source)) {
+    return NextResponse.json(
+      { error: `Invalid import source. Must be one of: ${VALID_IMPORT_SOURCES.join(", ")}.` },
+      { status: 400 }
+    );
+  }
+
   if (!Array.isArray(items) || items.length === 0) {
     return NextResponse.json({ error: "No items to import." }, { status: 400 });
+  }
+
+  if (items.length > MAX_IMPORT_ITEMS) {
+    return NextResponse.json(
+      { error: `Import exceeds the ${MAX_IMPORT_ITEMS}-item limit. Split into smaller batches.` },
+      { status: 400 }
+    );
   }
 
   const { data: importRow } = await supabase
@@ -46,12 +63,18 @@ export async function POST(request: NextRequest) {
 
   const rows = items
     .filter((item) => item.raw_content && item.raw_content.trim())
-    .map((item) => ({
-      user_id: user.id,
-      raw_content: item.raw_content,
-      created_at: item.created_at ?? undefined,
-      last_edited_at: new Date().toISOString(),
-    }));
+    .map((item) => {
+      const createdAt =
+        item.created_at && isValidISODate(item.created_at)
+          ? item.created_at
+          : undefined;
+      return {
+        user_id: user.id,
+        raw_content: item.raw_content,
+        created_at: createdAt,
+        last_edited_at: new Date().toISOString(),
+      };
+    });
 
   const { error } = await supabase.from("notes").insert(rows);
   if (error) {

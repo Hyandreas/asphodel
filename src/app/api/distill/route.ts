@@ -7,6 +7,7 @@ import { getUserOrNull } from "@/lib/supabase/auth-errors";
 import type { DistillMode } from "@/lib/types";
 
 const VALID_MODES: DistillMode[] = ["standard", "question", "action", "title"];
+const MAX_BATCH_NOTE_IDS = 10;
 
 function parseMode(value: unknown): DistillMode {
   if (typeof value === "string" && VALID_MODES.includes(value as DistillMode)) {
@@ -51,6 +52,13 @@ export async function POST(request: NextRequest) {
 
     // Batch / comparative distillation path — accepts note_ids array.
     if (Array.isArray(body.note_ids) && body.note_ids.length > 0) {
+      if (body.note_ids.length > MAX_BATCH_NOTE_IDS) {
+        return new Response(
+          `Batch distillation accepts at most ${MAX_BATCH_NOTE_IDS} notes at once.`,
+          { status: 400 }
+        );
+      }
+
       const { data: notes, error } = await supabase
         .from("notes")
         .select("id, raw_content, distilled_content")

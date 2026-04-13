@@ -562,8 +562,6 @@ export function getAIErrorMessage(error: unknown) {
     ) {
       return "OPENAI_API_KEY in .env.local is invalid. Paste a real OpenAI API key, then restart `npm run dev`.";
     }
-
-    return error.message;
   }
 
   return `Something went wrong while talking to ${providerLabel}.`;
@@ -593,8 +591,6 @@ export function getTranscriptionErrorMessage(error: unknown) {
     ) {
       return "OPENAI_API_KEY in .env.local is invalid. Paste a real OpenAI API key, then restart `npm run dev`.";
     }
-
-    return error.message;
   }
 
   return `Something went wrong while talking to ${providerLabel}.`;

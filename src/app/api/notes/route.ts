@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { inngest } from "@/lib/inngest/client";
 import { getUserOrNull } from "@/lib/supabase/auth-errors";
+import { NOTE_TYPE_TAGS } from "@/lib/types";
+
+const MAX_SPLIT_PIECES = 10;
 
 export async function POST(request: NextRequest) {
   // Lightweight "note was updated" pulse — the capture page pings this
@@ -145,10 +148,19 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
+    if (body.split_into.length > MAX_SPLIT_PIECES) {
+      return NextResponse.json(
+        { error: `split accepts at most ${MAX_SPLIT_PIECES} pieces` },
+        { status: 400 }
+      );
+    }
+
     const children = body.split_into.map((piece) => ({
       user_id: user.id,
       raw_content: piece.raw_content,
-      type_tag: piece.type_tag ?? null,
+      type_tag: NOTE_TYPE_TAGS.includes(piece.type_tag as (typeof NOTE_TYPE_TAGS)[number])
+        ? piece.type_tag
+        : null,
       source_note_ids: [noteId],
       last_edited_at: now,
     }));

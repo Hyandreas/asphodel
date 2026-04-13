@@ -3,6 +3,25 @@ import { createClient } from "@/lib/supabase/server";
 import { getUserOrNull } from "@/lib/supabase/auth-errors";
 import { STRIPE_PRICES, getStripe, type StripePlan } from "@/lib/stripe/server";
 
+function getSafeOrigin(requestOrigin: string | null): string {
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  if (!requestOrigin) return appUrl;
+
+  try {
+    const incoming = new URL(requestOrigin);
+    const configured = new URL(appUrl);
+    const isLocal =
+      incoming.hostname === "localhost" || incoming.hostname === "127.0.0.1";
+    if (incoming.hostname === configured.hostname || isLocal) {
+      return requestOrigin;
+    }
+  } catch {
+    // Malformed origin — ignore
+  }
+
+  return appUrl;
+}
+
 export async function POST(request: NextRequest) {
   try {
     const supabase = await createClient();
@@ -34,7 +53,7 @@ export async function POST(request: NextRequest) {
     }
 
     const stripe = getStripe();
-    const origin = request.headers.get("origin") ?? "http://localhost:3000";
+    const origin = getSafeOrigin(request.headers.get("origin"));
 
     // Look up existing customer if already recorded in user_profiles.
     const { data: profile } = await supabase
